@@ -1,0 +1,19 @@
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+$c$ & Onset model & AUPRC, IPW off & AUPRC, IPW on & IPW effect [95\% CI] & vs.\ constant+IPW [95\% CI] & $p_{\text{Holm}}$ \\
+\midrule
+0.3 & constant ($e$ = $c$, SCAR) & 0.113 & 0.133 & +0.020 [+0.017, +0.023] & -- & -- \\
+0.3 & observed clock (first activity) & 0.121 & 0.138 & +0.017 [+0.012, +0.022] & +0.005 [+0.002, +0.009] & 0.191 \\
+0.3 & uniform latent onset & 0.116 & 0.137 & +0.021 [+0.012, +0.027] & +0.004 [+0.000, +0.007] & 0.307 \\
+0.3 & hazard latent onset (\loda{}) & 0.119 & 0.135 & +0.016 [+0.012, +0.022] & +0.002 [$-$0.003, +0.006] & 0.307 \\
+0.3 & true onset (reference) & 0.118 & 0.138 & +0.021 [+0.015, +0.026] & +0.006 [+0.003, +0.007] & -- \\
+\multicolumn{7}{@{}l}{\footnotesize $n=20$ scenarios.} \\
+\midrule
+0.1 & constant ($e$ = $c$, SCAR) & 0.095 & 0.093 & $-$0.002 [$-$0.005, +0.004] & -- & -- \\
+0.1 & observed clock (first activity) & 0.100 & 0.097 & $-$0.003 [$-$0.008, +0.003] & +0.003 [$-$0.001, +0.010] & 0.555 \\
+0.1 & uniform latent onset & 0.094 & 0.099 & +0.005 [$-$0.001, +0.012] & +0.006 [+0.001, +0.009] & 0.342 \\
+0.1 & hazard latent onset (\loda{}) & 0.095 & 0.096 & +0.001 [$-$0.004, +0.006] & +0.003 [$-$0.001, +0.007] & 0.555 \\
+0.1 & true onset (reference) & 0.099 & 0.097 & $-$0.002 [$-$0.005, +0.001] & +0.004 [+0.001, +0.006] & -- \\
+\multicolumn{7}{@{}l}{\footnotesize $n=20$ scenarios.} \\
+\bottomrule
+\end{tabular}

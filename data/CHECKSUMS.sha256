@@ -1,0 +1,10 @@
+# sha256 of the input files used in the paper (as downloaded; inner CSVs where the archive was extracted)
+70ed052c52002392720615a03261039b62d1ad594f6081ad021cb174a8ad5717  Elliptic Data Set.zip
+b19d39f515523373f991b689c07e11e7b0b95c17a2c27a87d91584ae16c5b040  HI-Small_Trans.csv
+b269dcd33c28b7266757e79c65292ff70be0389730b9667e4e804e6fe690a233  LI-Small_Trans.rar
+9f74cbf6ab047a9ea3168a114fed1bf5c85b6118d211d417f6411d8d70f381b5  PaySim.rar
+f7a9940339c78b5d1476071505b5867c0f5319640b9c4279d13f531bf965319d  LI-Small_Trans.rar -> LI-Small_Trans.csv
+93e2e7b2405c735ba752bf6ba06b947561deddd1f5a8fc91e46f6a4c0e439493  Elliptic Data Set.zip -> elliptic_bitcoin_dataset/elliptic_txs_classes.csv
+a35053ba68a98e4382cae2ba65b9d9e36b23b6439e02dff084971b1b72a5156e  Elliptic Data Set.zip -> elliptic_bitcoin_dataset/elliptic_txs_edgelist.csv
+fd7f83573443c9e302e371d3f110e3b6224160f5d1ed8a287757936127800ff0  Elliptic Data Set.zip -> elliptic_bitcoin_dataset/elliptic_txs_features.csv
+16910f90577b0d981bf8ff289714510bb89bc71bff7d3f220f024e287e4eea6b  PaySim.rar -> PaySim/PS_20174392719_1491204439457_log.csv

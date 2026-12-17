@@ -1,0 +1,58 @@
+run_hi_small.py:30: [simulation] vtr, ytr = tr.acct_idx.values, tr.y_window.values
+run_hi_small.py:135: [simulation] mu, Ftrue = true_delay(mean)
+run_hi_small.py:136: [simulation] M = np.flatnonzero(ytr == 1); tau = onset[vtr[M]]
+run_hi_small.py:149: [simulation] Ftrue_v = lambda x: Ftrue.cdf(x / scale)
+run_hi_small.py:154: [simulation] hidden = (ytr == 1) & (s == 0)
+run_hi_small.py:156: [metric / diagnostic] frac_hidden=float(hidden.sum() / len(M)))
+run_hi_small.py:162: [metric / diagnostic] dly = dict(F_family=Fhat.fam, F_median=Fhat.median(), F_true_median=Ftrue.median(), F_naive_median=Fnaive.median(),
+run_hi_small.py:163: [metric / diagnostic] F_ks=float(np.abs(Fhat.cdf(grid) - Ftrue.cdf(grid)).max()),
+run_hi_small.py:164: [metric / diagnostic] F_naive_ks=float(np.abs(Fnaive.cdf(grid) - Ftrue.cdf(grid)).max()))
+run_hi_small.py:177: [oracle reference] eT_qtrue = np.nan_to_num(om.expected_F(Ftrue, n)[vtr], nan=fill)
+run_hi_small.py:187: [oracle reference] eT_true = eT_qtrue.copy(); eT_true[M] = Ftrue_v((T - tau) / DAY)
+run_hi_small.py:188: [oracle reference] e_true_M = c * Ftrue_v((T - tau) / DAY)
+run_hi_small.py:237: [metric / diagnostic] rr.update(hidden_auprc=ap(hidden[U], hw[U]), **test_metrics(ts, labv), secs=time.time() - t0)
+run_hi_small.py:248: [oracle reference] elif ipw == "o": Fl = Ftrue_v((T - tau) / DAY)[keep]
+run_hi_small.py:271: [metric / diagnostic] r.update(c_hat=o["c"], prior_hat=o["hist"][-1]["prior"], prior_true=float(ytr.mean()),
+run_hi_small.py:272: [metric / diagnostic] e_mae=float(np.abs(eM - e_true_M).mean()), e_spearman=float(stats.spearmanr(eM, e_true_M)[0]),
+run_hi_small.py:273: [metric / diagnostic] e_mae_hidden=float(np.abs(eM[~keep] - e_true_M[~keep]).mean()),
+run_hi_small.py:274: [metric / diagnostic] hist=json.dumps(o["hist"]), brier_hidden=float(np.mean((o["w"][Uh] - hidden[Uh]) ** 2)),
+run_hi_small.py:275: [metric / diagnostic] ece_hidden=ece(hidden[Uh], o["w"][Uh]),
+run_hi_small.py:276: [metric / diagnostic] prior_err=float(o["hist"][-1]["prior"] / ytr.mean()))
+run_hi_small.py:278: [metric / diagnostic] r.update(eT_mae_hidden=float(np.abs(eT[M][~keep] - Ftrue_v((T - tau) / DAY)[~keep]).mean()))
+run_hi_small.py:306: [oracle reference] "bag_w_o": lambda: Ftrue_v((T - tau) / DAY)[keep]}[meth]()
+run_hi_small.py:312: [documented exception: true prior for nnPU-type baselines] hid_score, test_score = BL.nnpu(Xtr, s, Xte, float(ytr.mean()), fold, seed)
+run_hi_small.py:315: [oracle reference] if meth == "bag_oracle": FlL, eTm = Ftrue_v((T - tau) / DAY)[keep], eT_true
+run_hi_small.py:332: [documented exception: true prior for nnPU-type baselines] hid_score, test_score = BL.nnpu(SIGN_TR, s, SIGN_TE, float(ytr.mean()), fold, seed)
+run_hi_small.py:335: [documented exception: true prior for nnPU-type baselines] hid_score, test_score, nep = PG.pu_gnn(Xa, ea_, ra, s, float(ytr.mean()), Xb, eb_, rb, seed,
+run_hi_small.py:344: [metric / diagnostic] r.update(e_mae=float(np.abs(e_bd[M] - e_true_M).mean()), e_spearman=float(stats.spearmanr(e_bd[M], e_true_M)[0]))
+run_hi_small.py:348: [oracle reference] "oracle_ipw": lambda: Ftrue_v((T - tau) / DAY)[keep]}[meth]()
+run_hi_small.py:350: [oracle reference] eT = {"loda_ipw": eT_loda, "lodax_ipw": eT_x, "oracle_ipw": eT_true}[meth]
+run_hi_small.py:354: [metric / diagnostic] r.update(c_hat=o["c"], prior_hat=o["hist"][-1]["prior"], prior_true=float(ytr.mean()),
+run_hi_small.py:355: [metric / diagnostic] e_mae=float(np.abs(eM - e_true_M).mean()), e_spearman=float(stats.spearmanr(eM, e_true_M)[0]),
+run_hi_small.py:356: [metric / diagnostic] e_mae_hidden=float(np.abs(eM[~keep] - e_true_M[~keep]).mean()), lab_w_max=float(lw[L].max()))
+run_hi_small.py:358: [oracle reference] eT = dict(scar=np.ones(len(vtr)), obsclock=eT_obs, loda=eT_loda, loda_cknown=eT_loda, oracle_onset=eT_orc, oracle_e=eT_true)[meth]
+run_hi_small.py:362: [metric / diagnostic] r.update(c_hat=o["c"], prior_hat=o["hist"][-1]["prior"], prior_true=float(ytr.mean()),
+run_hi_small.py:363: [metric / diagnostic] e_mae=float(np.abs(eM - e_true_M).mean()), e_spearman=float(stats.spearmanr(eM, e_true_M)[0]),
+run_hi_small.py:364: [metric / diagnostic] e_mae_hidden=float(np.abs(eM[~keep] - e_true_M[~keep]).mean()))
+run_hi_small.py:370: [metric / diagnostic] r.update(hidden_auprc=ap(hidden[U], hid_score[U]), hidden_r1=topk_recall(hidden[U], hid_score[U], 0.01),
+run_hi_small.py:371: [metric / diagnostic] hidden_prev=float(hidden[U].mean()), **test_metrics(test_score, labv), secs=time.time() - t0)
+run_elliptic.py:35: [simulation] ytr, yte = tr.y.values, te.y.values
+run_elliptic.py:40: [simulation] print("train", len(tr), "pos", ytr.sum(), "test", len(te), "pos", yte.sum(), flush=True)
+run_elliptic.py:54: [simulation] M = np.flatnonzero(ytr == 1); tau = onset[M]
+run_elliptic.py:55: [simulation] mu = np.log(mean) - SIGMA ** 2 / 2; Ftrue = LP.Delay("lognorm", (mu, SIGMA))
+run_elliptic.py:63: [simulation] hidden = (ytr == 1) & (s == 0)
+run_elliptic.py:73: [metric / diagnostic] F_ks=float(np.abs(Fhat.cdf(grid) - Ftrue.cdf(grid)).max()))
+run_elliptic.py:78: [oracle reference] eT_true = np.ones(len(tr)); eT_true[M] = Ftrue.cdf((T - tau) / scale)
+run_elliptic.py:79: [oracle reference] e_true_M = c * eT_true[M]
+run_elliptic.py:104: [oracle reference] "bag_w_o": lambda: eT_true[L], "bag_w_x": lambda: eT_x[L], "bag_w_xu": lambda: eT_xu[L]}[meth]()
+run_elliptic.py:109: [documented exception: true prior for nnPU-type baselines] hs, ts = BL.nnpu(Xtr, s, Xte, float(ytr.mean()), fold, seed)
+run_elliptic.py:114: [oracle reference] if meth == "bag_oracle": FlL, eTm = eT_true[L], eT_true
+run_elliptic.py:129: [documented exception: true prior for nnPU-type baselines] hs, ts = BL.nnpu(SIGN_TR, s, SIGN_TE, float(ytr.mean()), fold, seed)
+run_elliptic.py:138: [documented exception: true prior for nnPU-type baselines] hs, ts, nep = PG.pu_gnn(GNN[0], GNN[1], ALL.get_indexer(tr.txId), s, float(ytr.mean()),
+run_elliptic.py:147: [oracle reference] Fl = {"loda_ipw": Fhat.cdf(T - onset[L]), "oracle_ipw": eT_true[L], "lodax_ipw": eT_x[L],
+run_elliptic.py:148: [oracle reference] "ipw_u": Fnaive.cdf(T - onset[L]), "ipw_o": eT_true[L], "lodax_ipw_u": eT_xu[L]}[meth]
+run_elliptic.py:153: [oracle reference] eT = np.ones(len(tr)) if meth == "scar" else eT_true if meth == "oracle_ipw" else (eT_x if meth == "lodax_ipw" else eT_xu if meth == "lodax_
+run_elliptic.py:156: [metric / diagnostic] r.update(c_hat=o["c"], e_mae=float(np.abs(o["e"][M] - e_true_M).mean()))
+run_elliptic.py:158: [metric / diagnostic] r.update(hidden_auprc=ap(hidden[U], hs[U]), hidden_r1=topk_recall(hidden[U], hs[U], 0.01),
+run_elliptic.py:159: [metric / diagnostic] test_auprc=ap(yte, ts), test_auroc=auc(yte, ts), test_r1=topk_recall(yte, ts, 0.01),
+run_elliptic.py:160: [metric / diagnostic] test_auprc_pre43=ap(yte[te.step < 43], ts[te.step.values < 43]), secs=time.time() - t0)

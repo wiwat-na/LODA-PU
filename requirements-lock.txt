@@ -1,0 +1,10 @@
+# Exact versions used for the round-3 runs (Python 3.13.18, Linux x86_64, 4 CPU)
+numpy==2.5.3
+pandas==3.0.5
+scipy==1.18.1
+scikit-learn==1.9.1
+lightgbm==4.7.0
+torch==2.15.0
+pyarrow==26.0.1
+pytest==9.1.1
+torch_geometric==2.8.1  # PU-GNN baseline only (pugnn.py); not needed for the round-3 runs

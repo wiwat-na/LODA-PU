@@ -4,9 +4,10 @@ Here the onset (the node's own time step) is OBSERVED for every node, so Ellipti
 LODA reduces to the delay model with known onset, and the latent-onset model is not needed.
 Delays are simulated in time-step units with the same protocol as AMLworld/PaySim.
 Usage: python run_elliptic.py <elliptic_dir> <out.csv>   Env: MEANS (steps), CS, SEEDS, DELAY_MODE (iid|degree), METHODS"""
-import os, sys, time, json, numpy as np, pandas as pd
+import os, sys, time, json, hashlib, numpy as np, pandas as pd
 from sklearn.metrics import average_precision_score as ap, roc_auc_score as auc
 import lodapu as LP, baselines as BL
+from scipy import stats
 import torch
 
 SRC, OUT = sys.argv[1], sys.argv[2]
@@ -61,8 +62,12 @@ for mean in MEANS:
             L = M[keep]; s = np.zeros(len(tr), int); s[L] = 1
             hidden = (ytr == 1) & (s == 0)
             Fhat = LP.Delay.fit(dl[keep], T - tau[keep], family=os.environ.get("FIT_FAMILY") or None)
+            Fnaive = LP.Delay.fit(dl[keep], T - tau[keep], truncated=False)   # review P0-04: ignores truncation
             Fx = LP.DelayAFT.fit(dl[keep], T - tau[keep], Z[L])     # covariate-dependent delay (log degree)
             eT_x = Fx.cdf(T - onset, Z)
+            # review round 3 (R06): same AFT model, covariates and optimiser without the truncation term
+            Fxu = LP.DelayAFT.fit(dl[keep], T - tau[keep], Z[L], truncated=False)
+            eT_xu = Fxu.cdf(T - onset, Z)
             grid = np.linspace(0.05, 34, 200)
             base = dict(mode=MODE, mean=mean, c=c, seed=seed, n_pos=len(M), n_labeled=len(L), F_family=Fhat.fam,
                         F_ks=float(np.abs(Fhat.cdf(grid) - Ftrue.cdf(grid)).max()))
@@ -73,15 +78,33 @@ for mean in MEANS:
             eT_true = np.ones(len(tr)); eT_true[M] = Ftrue.cdf((T - tau) / scale)
             e_true_M = c * eT_true[M]
             g, fold, naive_model = LP.naive_oof(Xtr, s, rng, seed)
+            # review round 3 (R03): fingerprints of the label vector and the cross-fitting folds shared by all methods
+            _fp = lambda a: hashlib.sha256(np.ascontiguousarray(a).tobytes()).hexdigest()[:16]
+            base.update(labels_sha=_fp(s.astype(np.int8)), folds_sha=_fp(fold.astype(np.int16)))
             for meth in METHODS:
                 if (mean, c, seed, meth) in done: continue
                 t0 = time.time(); r = dict(base, method=meth)
+                # common random numbers per method (review P0-05); RNG_PROTOCOL=1 restores the shared stream
+                if int(os.environ.get("RNG_PROTOCOL", 2)) == 2: rng = np.random.default_rng([20_000 + 1000 * seed + int(100 * c) + int(10 * mean), 1])
                 if meth == "aiconly":
                     rows.append(r); pd.DataFrame(rows).to_csv(OUT, index=False); continue
                 if meth == "naive":
                     hs, ts = g, naive_model.predict(Xte)
                 elif meth == "bagging":
                     hs, ts = BL.bagging_pu(Xtr, s, Xte, rng, seed)
+                elif meth in ("bag_w_lin", "bag_w_exp", "bag_w_rank"):   # review round 3 (R06): recency weights, ESS matched to AFT weights
+                    iwx = 1 / np.clip(eT_x[L], 0.05, 1); iwx = iwx / iwx.mean(); ess_t = float(iwx.sum() ** 2 / (iwx ** 2).sum() / len(iwx))
+                    wl, a = LP.recency_weights(T - onset[L], T - 0.5, meth.split("_")[-1], ess_t)
+                    lw = np.ones(len(tr)); lw[L] = wl
+                    r.update(ess_ratio=float(wl.sum() ** 2 / (wl ** 2).sum() / len(wl)), ess_target=ess_t, w_scale=a, w_max=float(wl.max()),
+                             w_spearman_aft=float(stats.spearmanr(wl, iwx)[0]))
+                    hs, ts = BL.bagging_pu(Xtr, s, Xte, rng, seed, lab_w=lw)
+                elif meth in ("bag_w_u", "bag_w_t", "bag_w_o", "bag_w_x", "bag_w_xu"):   # BaggingPU with labeled weights only
+                    FlL = {"bag_w_u": lambda: Fnaive.cdf(T - onset[L]), "bag_w_t": lambda: Fhat.cdf(T - onset[L]),
+                           "bag_w_o": lambda: eT_true[L], "bag_w_x": lambda: eT_x[L], "bag_w_xu": lambda: eT_xu[L]}[meth]()
+                    lw = np.ones(len(tr)); iw = 1 / np.clip(FlL, 0.05, 1); lw[L] = iw / iw.mean(); wl = lw[L]
+                    r.update(ess_ratio=float(wl.sum() ** 2 / (wl ** 2).sum() / len(wl)), w_max=float(wl.max()))
+                    hs, ts = BL.bagging_pu(Xtr, s, Xte, rng, seed, lab_w=lw)
                 elif meth == "nnpu":
                     hs, ts = BL.nnpu(Xtr, s, Xte, float(ytr.mean()), fold, seed)
                 elif meth == "sar_em_bd":
@@ -119,10 +142,15 @@ for mean in MEANS:
                     o = LP.dfm(Xtr, Z, s, T - onset, dl[keep], g, fold, rng, seed); hs, ts = o["w"], o["model"].predict(Xte)
                 else:
                     lw = None
-                    if meth in ("loda_ipw", "oracle_ipw", "lodax_ipw"):
-                        Fl = {"loda_ipw": Fhat.cdf(T - onset[L]), "oracle_ipw": eT_true[L], "lodax_ipw": eT_x[L]}[meth]
-                        lw = np.ones(len(tr)); iw = 1 / np.clip(Fl, 0.05, 1); lw[L] = iw / iw.mean()
-                    eT = eT_true if meth == "oracle_ipw" else (eT_x if meth == "lodax_ipw" else eT_hat)
+                    if meth in ("loda_ipw", "oracle_ipw", "lodax_ipw", "ipw_u", "ipw_o", "lodax_ipw_u"):
+                        # ipw_u / ipw_o: same EM backbone and propensity as loda_ipw, weights from an untruncated delay fit / true F
+                        Fl = {"loda_ipw": Fhat.cdf(T - onset[L]), "oracle_ipw": eT_true[L], "lodax_ipw": eT_x[L],
+                              "ipw_u": Fnaive.cdf(T - onset[L]), "ipw_o": eT_true[L], "lodax_ipw_u": eT_xu[L]}[meth]
+                        lw = np.ones(len(tr)); iw = 1 / np.clip(Fl, float(os.environ.get("IPW_FLOOR", 0.05)), 1); lw[L] = iw / iw.mean()
+                        wl = lw[L]; r.update(ess_ratio=float(wl.sum() ** 2 / (wl ** 2).sum() / len(wl)), w_max=float(wl.max()))
+                    # audit fix (review round 2): "scar" must use a constant propensity; earlier runs gave it eT_hat, which
+                    # made it identical in design to "loda" (observed-onset propensity without weights)
+                    eT = np.ones(len(tr)) if meth == "scar" else eT_true if meth == "oracle_ipw" else (eT_x if meth == "lodax_ipw" else eT_xu if meth == "lodax_ipw_u" else eT_hat)
                     o = LP.sar_em(Xtr, s, eT, g, fold, rng, seed, c_fixed=c if meth == "oracle_ipw" else None, lab_w=lw)
                     hs, ts = o["w"], o["model"].predict(Xte)
                     r.update(c_hat=o["c"], e_mae=float(np.abs(o["e"][M] - e_true_M).mean()))

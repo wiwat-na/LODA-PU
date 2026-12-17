@@ -17,7 +17,7 @@ def ci(x, seeds, B=5000):
 
 def load():
     ps = pd.concat([pd.read_csv(f) for f in [RAW + "/paysim1.csv", RAW + "/paysim2_illicit.csv"] + glob.glob(RAW + "/ipw_*.csv")
-                    + glob.glob(RAW + "/r3_*.csv") + glob.glob(RAW + "/r4_i*.csv") + glob.glob(RAW + "/bl_*.csv")])
+                    + glob.glob(RAW + "/r3_i*.csv") + glob.glob(RAW + "/r4_i*.csv") + glob.glob(RAW + "/bl_*.csv")])
     ps["mode"] = ps["mode"].fillna("iid"); ps = ps[ps["mean"] >= 5].drop_duplicates(K + ["method"]); ps["y"] = ps.test_new_auprc
     pa = pd.concat([pd.read_csv(f) for f in glob.glob(RAW + "/aic_ps_*.csv")]).drop_duplicates(K).set_index(K)
     el = pd.concat([pd.read_csv(f) for f in [RAW + "/ell_degree.csv", RAW + "/ell_iid.csv"]]); el = el[el["mean"] >= 10]; el["y"] = el.test_auprc

@@ -18,6 +18,7 @@ MODE = os.environ.get("DELAY_MODE", "iid")      # iid | illicit (more illicit tx
 BETA = float(os.environ.get("BETA", 1.0))
 IPW_FLOOR = float(os.environ.get("IPW_FLOOR", 0.05))
 EXTRA = os.environ.get("EXTRA", "0") == "1"
+RNG_PROTOCOL = int(os.environ.get("RNG_PROTOCOL", 2))
 METHODS = os.environ.get("METHODS", "naive,scar,dfm,obsclock,loda,loda_cknown,oracle_onset,oracle_e").split(",")
 
 acc = pd.read_parquet(f"{D}/accounts.parquet"); n = len(acc)
@@ -99,6 +100,28 @@ def ece(y, p, nb=10):
 
 VARIANTS = {f"em_{cl}_{ip}": (cl, ip, None) for cl in ("const", "obs", "unif", "haz", "orc") for ip in (0, 1)}
 VARIANTS.update({"cfix_1": ("haz", 1, 1.0), "cfix_05": ("haz", 1, 0.5), "cfix_2": ("haz", 1, 2.0)})
+# review P0-04: weights from an untruncated delay fit ("u") or from the true inclusion probability ("o"), same backbone
+VARIANTS.update({f"em_{cl}_{ip}": (cl, ip, None) for cl in ("const", "haz") for ip in ("u", "o")})
+BAGW = ("bag_w_u", "bag_w_t", "bag_w_o")
+# review round 3 (R06): simple recency weights (age only, no delay model), ESS matched to the truncated weights
+RECW = {f"{b}_{k}": (b, k) for b in ("em_const", "bag_w") for k in ("lin", "exp", "rank")}
+
+# run manifest (review P0-05): settings, input and code hashes, package versions; one file per output CSV
+import hashlib, platform, importlib.metadata as _im
+def _sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        for blk in iter(lambda: fh.read(1 << 20), b""): h.update(blk)
+    return h.hexdigest()[:16]
+_here = os.path.dirname(os.path.abspath(__file__))
+_man = dict(out=OUT, data=D, env={k: v for k, v in os.environ.items() if k in ("TEND_MIN", "TE_LO_MIN", "TE_HI_MIN", "MEANS", "SIGMA", "CS", "SEEDS",
+            "DELAY_MODE", "BETA", "IPW_FLOOR", "EXTRA", "METHODS", "RNG_PROTOCOL", "FIT_FAMILY", "N_ITER", "PUGNN_LOSS", "GNN_EPOCHS", "GNN_LR", "GNN_H")},
+            rng_protocol=RNG_PROTOCOL, python=platform.python_version(),
+            packages={p: _im.version(p) for p in ("numpy", "pandas", "scipy", "scikit-learn", "lightgbm")},
+            data_sha256={f: _sha(os.path.join(D, f)) for f in sorted(os.listdir(D)) if f.endswith(".parquet")},
+            code_sha256={f: _sha(os.path.join(_here, f)) for f in ("run_hi_small.py", "lodapu.py", "baselines.py", "features.py")},
+            started=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+with open(OUT + ".manifest.json", "a") as fh: fh.write(json.dumps(_man) + "\n")
 
 rows = []
 done = set()
@@ -117,6 +140,10 @@ for mean in MEANS:
                 Lt = tx_ill[tx_ill.t < T]
                 nill = pd.concat([Lt.s, Lt.d]).value_counts().reindex(vtr[M]).fillna(0).values
                 z = np.log1p(nill); z = (z - z.mean()) / (z.std() + 1e-9)
+                scale = np.exp(-BETA * z); scale /= scale.mean()
+            elif MODE == "activity":   # review P1-01/P2-01: delay tied to an observed covariate (training-window activity)
+                act = np.nan_to_num(tr.out_cnt.values[M]) + np.nan_to_num(tr.in_cnt.values[M])
+                z = np.log1p(act); z = (z - z.mean()) / (z.std() + 1e-9)
                 scale = np.exp(-BETA * z); scale /= scale.mean()
             dl = rng.lognormal(mu, SIGMA, len(M)) * DAY * scale
             Ftrue_v = lambda x: Ftrue.cdf(x / scale)
@@ -170,26 +197,61 @@ for mean in MEANS:
             Fx_lab = Fx.cdf((T - labtau) / DAY, Z[L])
             dly.update(aic_aft=Fx.aic, aic_pooled=Fx.aic_pooled)
             g, fold, naive_model = LP.naive_oof(Xtr, s, rng, seed)
+            # review round 3 (R03): fingerprints of the label vector and the cross-fitting folds shared by all methods
+            _fp = lambda a: hashlib.sha256(np.ascontiguousarray(a).tobytes()).hexdigest()[:16]
+            dly.update(labels_sha=_fp(s.astype(np.int8)), folds_sha=_fp(fold.astype(np.int16)))
+            _iw = 1 / np.clip(Fhat.cdf((T - onset[vtr[L]]) / DAY), 0.05, 1); w_sel = np.ones(len(vtr)); w_sel[L] = _iw / _iw.mean()
             # candidate reporting-rate estimators (Elkan-Noto, and its SAR form g_v / e~_v on labeled accounts)
             eTL = Fhat.cdf((T - onset[vtr[L]]) / DAY)
             dly.update(c_en=float(g[L].mean()), c_en_sar=float(np.mean(g[L] / np.clip(eTL, 0.05, 1))),
                        c_en_sar_top=float(np.quantile(g[L] / np.clip(eTL, 0.05, 1), 0.9)))
             for meth in METHODS:
                 if (mean, c, seed, meth) in done: continue
-                t0 = time.time(); r = dict(base, method=meth, **dly)
+                t0 = time.time(); r = dict(base, method=meth, **dly); o = None
+                # method options after "@" (review P1-04/P1-05), e.g. em_haz_1@floor=0.01 or em_haz_1@it=8
+                meth, _, _opt = meth.partition("@"); _opt = dict(kv.split("=") for kv in _opt.split(";") if kv)
+                flr = float(_opt.get("floor", IPW_FLOOR)); nit = int(_opt["it"]) if "it" in _opt else None
+                if _opt: r.update(floor=flr, n_iter=nit if nit is not None else LP.N_ITER)
+                # random-stream protocol (review P0-05): labels and folds come from the scenario stream above; every method
+                # then gets a fresh stream with the same seed (common random numbers), so a method's result does not
+                # depend on which methods ran before it in the same call. RNG_PROTOCOL=1 restores the old shared stream.
+                if RNG_PROTOCOL == 2: rng = np.random.default_rng([10_000 + 1000 * seed + int(100 * c) + int(10 * mean), 1])
                 if meth == "aiconly":
                     rows.append(r); pd.DataFrame(rows).to_csv(OUT, index=False); continue
+                if "trace" in _opt:
+                    # review round 3 (R04): one run of n_iter = trace iterations with pre-specified checkpoints and a
+                    # training-only stopping rule (mean |change| of f < 1e-3 and relative change of c < 1e-2 in two
+                    # consecutive iterations); writes one row per checkpoint, method "<name>@ck=<it>" and "<name>@stop"
+                    if (mean, c, seed, f"{meth}@ck={int(_opt['trace'])}") in done: continue
+                    clock, ipw, _ = VARIANTS[meth]
+                    Fl = Fhat.cdf((T - onset[vtr[L]]) / DAY); iw = 1 / np.clip(Fl, flr, 1)
+                    lw = np.ones(len(vtr)); lw[L] = iw / iw.mean() if ipw else 1.0
+                    eT = dict(const=np.ones(len(vtr)), haz=eT_loda)[clock]
+                    nmax = int(_opt["trace"]); cks = [k for k in (1, 2, 4, 8, 16, 32, 64) if k <= nmax]
+                    o = LP.sar_em(Xtr, s, eT, g, fold, rng, seed, lab_w=lw if ipw else None, n_iter=nmax, checkpoints=cks, stop_rule=(1e-3, 1e-2))
+                    U = s == 0
+                    for k, ckd in sorted(o["ck"].items()):
+                        for nm in ([f"{meth}@ck={k}"] if k in cks else []) + ([f"{meth}@stop"] if ckd["stop"] else []):
+                            rr = dict(r, method=nm, n_iter=k, c_hat=ckd["c"], stop_it=o["stop_it"], trace=json.dumps(o["hist"][:k + 1]))
+                            ts = ckd["model"].predict(Xte); hw = ckd["w"]
+                            rr.update(hidden_auprc=ap(hidden[U], hw[U]), **test_metrics(ts, labv), secs=time.time() - t0)
+                            rows.append(rr)
+                    pd.DataFrame(rows).to_csv(OUT, index=False)
+                    print(meth, "trace done, stop at", o["stop_it"], flush=True)
+                    continue
                 if meth in VARIANTS or meth == "naive_ipw":
                     # factorial ablation: onset model (const/obs/unif/haz/orc) x IPW of labeled positives (0/1),
                     # and c sensitivity (cfix_<mult>: c fixed at mult x true c, LODA-IPW otherwise)
                     clock, ipw, cmul = VARIANTS.get(meth, ("haz", 1, None))
                     if clock == "obs": Fl = Fobs.cdf((T - first_act[labv]) / DAY)
+                    elif ipw == "u": Fl = Fnaive.cdf((T - onset[vtr[L]]) / DAY)
+                    elif ipw == "o": Fl = Ftrue_v((T - tau) / DAY)[keep]
                     else: Fl = Fhat.cdf((T - onset[vtr[L]]) / DAY)
-                    iw = 1 / np.clip(Fl, IPW_FLOOR, 1); lw = np.ones(len(vtr)); lw[L] = iw / iw.mean() if ipw else 1.0
+                    iw = 1 / np.clip(Fl, flr, 1); lw = np.ones(len(vtr)); lw[L] = iw / iw.mean() if ipw else 1.0
                     wl = lw[L]
                     r.update(ess_ratio=float(wl.sum() ** 2 / (wl ** 2).sum() / len(wl)), w_q50=float(np.quantile(wl, .5)),
                              w_q90=float(np.quantile(wl, .9)), w_q99=float(np.quantile(wl, .99)), w_max=float(wl.max()),
-                             frac_floor=float((Fl <= IPW_FLOOR).mean()))
+                             frac_floor=float((Fl <= flr).mean()))
                     if meth == "naive_ipw":     # IPW-only LightGBM: labeled (IPW weights) vs unlabeled, no EM, no propensity
                         Uu = np.flatnonzero(s == 0); Us = Uu if len(Uu) <= LP.U_SUB else rng.choice(Uu, LP.U_SUB, replace=False)
                         hs = np.zeros(len(vtr))
@@ -203,7 +265,7 @@ for mean in MEANS:
                     else:
                         eT = dict(const=np.ones(len(vtr)), obs=eT_obs, unif=eT_unif, haz=eT_loda, orc=eT_orc)[clock]
                         cf = None if cmul is None else min(1.0, cmul * c)
-                        o = LP.sar_em(Xtr, s, eT, g, fold, rng, seed, c_fixed=cf, lab_w=lw if ipw else None)
+                        o = LP.sar_em(Xtr, s, eT, g, fold, rng, seed, c_fixed=cf, lab_w=lw if ipw else None, n_iter=nit)
                         hid_score, test_score = o["w"], o["model"].predict(Xte)
                         eM = o["e"][M]; Uh = s == 0
                         r.update(c_hat=o["c"], prior_hat=o["hist"][-1]["prior"], prior_true=float(ytr.mean()),
@@ -214,6 +276,21 @@ for mean in MEANS:
                                  prior_err=float(o["hist"][-1]["prior"] / ytr.mean()))
                         if clock in ("haz", "orc", "unif"):   # onset accuracy of the time factor on hidden mules
                             r.update(eT_mae_hidden=float(np.abs(eT[M][~keep] - Ftrue_v((T - tau) / DAY)[~keep]).mean()))
+                elif meth in RECW:
+                    bb, kind = RECW[meth]
+                    Ft = Fhat.cdf((T - onset[vtr[L]]) / DAY); iwt = 1 / np.clip(Ft, flr, 1); iwt = iwt / iwt.mean()
+                    ess_t = float(iwt.sum() ** 2 / (iwt ** 2).sum() / len(iwt))
+                    wl, a = LP.recency_weights((T - onset[vtr[L]]) / DAY, T / DAY, kind, ess_t)
+                    lw = np.ones(len(vtr)); lw[L] = wl
+                    r.update(ess_ratio=float(wl.sum() ** 2 / (wl ** 2).sum() / len(wl)), ess_target=ess_t, w_scale=a,
+                             w_max=float(wl.max()), w_q99=float(np.quantile(wl, .99)),
+                             w_spearman_trunc=float(stats.spearmanr(wl, iwt)[0]))
+                    if bb == "bag_w":
+                        hid_score, test_score = BL.bagging_pu(Xtr, s, Xte, rng, seed, lab_w=lw)
+                    else:
+                        o = LP.sar_em(Xtr, s, np.ones(len(vtr)), g, fold, rng, seed, lab_w=lw, n_iter=nit)
+                        hid_score, test_score = o["w"], o["model"].predict(Xte)
+                        r.update(c_hat=o["c"])
                 elif meth == "naive":
                     hid_score, test_score = g, naive_model.predict(Xte)
                 elif meth == "dfm":
@@ -224,6 +301,13 @@ for mean in MEANS:
                     r.update(dfm_delay_median=o["lam_median_days"])
                 elif meth == "bagging":
                     hid_score, test_score = BL.bagging_pu(Xtr, s, Xte, rng, seed)
+                elif meth in BAGW:   # BaggingPU with labeled weights from untruncated / truncated (pooled) / true inclusion prob.
+                    FlL = {"bag_w_u": lambda: Fnaive.cdf((T - onset[vtr[L]]) / DAY), "bag_w_t": lambda: Fhat.cdf((T - onset[vtr[L]]) / DAY),
+                           "bag_w_o": lambda: Ftrue_v((T - tau) / DAY)[keep]}[meth]()
+                    lw = np.ones(len(vtr)); iw = 1 / np.clip(FlL, flr, 1); lw[L] = iw / iw.mean(); wl = lw[L]
+                    r.update(ess_ratio=float(wl.sum() ** 2 / (wl ** 2).sum() / len(wl)), w_q99=float(np.quantile(wl, .99)),
+                             w_max=float(wl.max()), frac_floor=float((FlL <= flr).mean()))
+                    hid_score, test_score = BL.bagging_pu(Xtr, s, Xte, rng, seed, lab_w=lw)
                 elif meth == "nnpu":
                     hid_score, test_score = BL.nnpu(Xtr, s, Xte, float(ytr.mean()), fold, seed)
                 elif meth in ("bag_ipw", "bag_ipw_neg", "bag_oracle"):
@@ -279,6 +363,10 @@ for mean in MEANS:
                              e_mae=float(np.abs(eM - e_true_M).mean()), e_spearman=float(stats.spearmanr(eM, e_true_M)[0]),
                              e_mae_hidden=float(np.abs(eM[~keep] - e_true_M[~keep]).mean()))
                 U = s == 0
+                # training-only selection proxy (review P1-03): delay-weighted AUPRC of labeled vs unlabeled training accounts,
+                # computed on out-of-fold training scores; uses no test labels and no hidden ground truth
+                oof = o["f"] if (isinstance(o, dict) and "f" in o and hid_score is o.get("w")) else hid_score
+                r.update(sel_proxy=float(ap(s, oof, sample_weight=w_sel)))
                 r.update(hidden_auprc=ap(hidden[U], hid_score[U]), hidden_r1=topk_recall(hidden[U], hid_score[U], 0.01),
                          hidden_prev=float(hidden[U].mean()), **test_metrics(test_score, labv), secs=time.time() - t0)
                 rows.append(r); pd.DataFrame(rows).to_csv(OUT, index=False)

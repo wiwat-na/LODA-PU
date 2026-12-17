@@ -3,7 +3,7 @@ LODA-IPW vs every other method: paired Wilcoxon over the 20 scenarios per c, Hol
 Usage: python main_table.py out.md"""
 import sys, glob, numpy as np, pandas as pd
 from scipy.stats import wilcoxon
-fs = ["results/raw/paysim1.csv", "results/raw/paysim2_illicit.csv"] + glob.glob("results/raw/ipw_*.csv") + glob.glob("results/raw/bl_*.csv") + glob.glob("results/raw/r3_*.csv") + glob.glob("results/raw/r5_i*.csv")
+fs = ["results/raw/paysim1.csv", "results/raw/paysim2_illicit.csv"] + glob.glob("results/raw/ipw_*.csv") + glob.glob("results/raw/bl_*.csv") + glob.glob("results/raw/r3_i*.csv") + glob.glob("results/raw/r5_i*.csv")
 d = pd.concat([pd.read_csv(f) for f in fs]); d["mode"] = d["mode"].fillna("iid")
 d = d[d["mean"] >= 5].drop_duplicates(["mode", "mean", "c", "seed", "method"])
 NAMES = dict(naive="Naive PU (LightGBM)", bagging="BaggingPU", nnpu="nnPU (MLP, true prior)", scar="SCAR-EM",

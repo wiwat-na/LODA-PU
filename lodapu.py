@@ -7,12 +7,13 @@ LODA-PU (1) fits F_d from labeled mules with a right-truncation-corrected likeli
 onset hazard on causal 6-hour slot features (inverse-probability weighted by 1/F_d(T - tau) to undo the
 truncation of the labeled onsets), (3) runs SAR-PU EM with e_v.
 """
-import numpy as np, pandas as pd, lightgbm as lgb
+import os, copy, numpy as np, pandas as pd, lightgbm as lgb
 from scipy import stats, optimize
 
 DAY, SLOT = 1440, 360
 LGB = dict(objective="binary", learning_rate=0.05, num_leaves=31, min_child_samples=20, min_sum_hessian_in_leaf=1e-3,
-           feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, verbose=-1, num_threads=4)
+           feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, verbose=-1, num_threads=4,
+           deterministic=True, force_row_wise=True)   # bit-for-bit repeatable fits (review P0-05)
 ROUNDS = 250
 U_SUB = 150_000
 EPS = 1e-6
@@ -40,7 +41,10 @@ class Delay:
         return stats.expon.logpdf(x, scale=p[0])
 
     def median(self):
-        return float(optimize.brentq(lambda z: self.cdf(z) - 0.5, 1e-6, 1e4))
+        # diagnostic only; a degenerate fit (cdf < 0.5 up to 1e4) returns inf instead of crashing the run
+        g = lambda z: self.cdf(z) - 0.5
+        if not (g(1e-6) < 0 < g(1e4)): return float("inf") if g(1e4) < 0 else 0.0
+        return float(optimize.brentq(g, 1e-6, 1e4))
 
     @staticmethod
     def fit(d, b, family=None, truncated=True):
@@ -147,20 +151,39 @@ def naive_oof(X, s, rng, seed, K=3):
     return g, fold, fit(np.ones(n, bool), seed * 10 + 9)
 
 
-def sar_em(X, s, eT, g, fold, rng, seed, n_iter=4, c_fixed=None, lab_w=None):
+N_ITER = int(os.environ.get("N_ITER", 4))   # review P1-05: iteration sensitivity
+
+
+def sar_em(X, s, eT, g, fold, rng, seed, n_iter=None, c_fixed=None, lab_w=None, checkpoints=None, stop_rule=None):
     """EM for f(x) = P(y=1|x) with e_v = c * eT_v. Returns OOF f, posterior w for unlabeled, c, final model.
     lab_w (optional, length n): weight of each labeled account in the M-step, e.g. proportional to 1/F_d(T - tau_v)
     so that the labeled positives stand for all positives and not only the early-onset, fast-reported ones."""
     n = len(s); L = np.flatnonzero(s == 1); U = np.flatnonzero(s == 0); K = fold.max() + 1
+    n_iter = N_ITER if n_iter is None else n_iter
     lw = np.ones(n) if lab_w is None else lab_w
     c_en = g[L].mean()
     f = np.clip(g / max(c_en, EPS), 0, 0.999)
-    hist = []
+    hist = []; ck = {}; calm = 0; stop_it = None
     for it in range(n_iter + 1):
         c = c_fixed if c_fixed is not None else float(np.clip(len(L) / max((f * eT).sum(), EPS), 1e-3, 1))
         e = np.clip(c * eT, EPS, 1)
         w = np.where(s == 1, 1.0, f * (1 - e) / np.maximum(1 - f * e, EPS))
-        hist.append(dict(it=it, c=c, prior=float(f.mean())))
+        h = dict(it=it, c=c, prior=float(f.mean()), df=float(np.abs(f - f_prev).mean()) if it else 0.0)
+        if checkpoints is not None and it:   # review round 3 (R04): training-only traces
+            h.update(dw=float(np.abs(w[U] - w_prev[U]).mean()), dc_rel=float(abs(c - hist[-1]["c"]) / max(hist[-1]["c"], EPS)),
+                     rank_corr=float(stats.spearmanr(f[U][::50], f_prev[U][::50])[0]))
+        hist.append(h)
+        # checkpoints: refit the final model as a run with n_iter = it would, on a copy of the random stream, so the
+        # checkpoint equals that run exactly and the remaining iterations are unaffected
+        if checkpoints is not None and it:
+            if stop_rule is not None and stop_it is None:
+                calm = calm + 1 if (h["df"] < stop_rule[0] and h["dc_rel"] < stop_rule[1]) else 0
+                if calm >= 2 or it == n_iter: stop_it = it
+            if it in checkpoints or it == stop_it:
+                r2 = copy.deepcopy(rng); Us2 = U if len(U) <= U_SUB else r2.choice(U, U_SUB, replace=False)
+                i2, y2, wt2 = weighted_set(L, Us2, w[Us2], len(U) / len(Us2), lw[L])
+                ck[it] = dict(w=w.copy(), c=c, model=lgb_fit(X[i2], y2, wt2, seed * 10 + 9), stop=(it == stop_it))
+        f_prev, w_prev = f, w
         if it == n_iter: break
         fnew = np.zeros(n)
         for k in range(K):
@@ -173,7 +196,7 @@ def sar_em(X, s, eT, g, fold, rng, seed, n_iter=4, c_fixed=None, lab_w=None):
     Us = U if len(U) <= U_SUB else rng.choice(U, U_SUB, replace=False)
     i, y, wt = weighted_set(L, Us, w[Us], len(U) / len(Us), lw[L])
     final = lgb_fit(X[i], y, wt, seed * 10 + 9)
-    return dict(f=f, w=w, c=c, e=e, model=final, hist=hist)
+    return dict(f=f, w=w, c=c, e=e, model=final, hist=hist, ck=ck, stop_it=stop_it)
 
 
 # ---------------------------------------------------------------- baseline: DFM (Chapelle, KDD 2014)
@@ -218,12 +241,13 @@ class DelayAFT:
         return stats.norm.cdf((np.log(x) - self.b0 - z @ self.gam) / self.sig)
 
     @staticmethod
-    def fit(d, b, z):
+    def fit(d, b, z, truncated=True):
+        # truncated=False (review round 3, R06): same model, covariates and optimiser, without the -log F(b|z) term
         d = np.maximum(np.asarray(d, float), 1e-4); b = np.maximum(np.asarray(b, float), 1e-4); k = z.shape[1]
-        ld, lb = np.log(d), np.log(b)
+        ld, lb = np.log(d), np.log(b); tr = 1.0 if truncated else 0.0
         def nll(th):
             m = th[0] + z @ th[1:1 + k]; s = np.exp(th[-1])
-            ll = stats.norm.logpdf((ld - m) / s) - np.log(s) - ld - stats.norm.logcdf((lb - m) / s)
+            ll = stats.norm.logpdf((ld - m) / s) - np.log(s) - ld - tr * stats.norm.logcdf((lb - m) / s)
             return -ll.sum()
         x0 = np.r_[np.median(ld), np.zeros(k), 0.0]
         r = optimize.minimize(nll, x0, method="L-BFGS-B")
@@ -231,3 +255,25 @@ class DelayAFT:
         r0 = optimize.minimize(lambda t: nll(np.r_[t[0], np.zeros(k), t[1]]), x0[[0, -1]], method="L-BFGS-B")
         m.aic, m.aic_pooled = 2 * r.fun + 2 * (k + 2), 2 * r0.fun + 4      # pooled log-normal = gamma fixed at 0
         return m
+
+
+# ---------------------------------------------------------------- review round 3 (R06): simple recency weights
+def recency_weights(age, window, kind, ess_target):
+    """Weights for labeled positives that depend only on their age b = T - tau (no delay model).
+    u = 1 - b / window in [0, 1] (recent positives have u near 1); kind = lin: 1 + a*u, exp: exp(a*u),
+    rank: 1 + a*percentile(u). The scale a >= 0 is chosen on training data only so that the ESS ratio of the
+    weights equals ess_target (the ESS ratio of the truncation-corrected weights of the same scenario); weights are
+    normalised to mean 1. Returns (weights, a)."""
+    u = np.clip(1 - np.asarray(age, float) / window, 0, 1)
+    if kind == "rank": u = stats.rankdata(u) / len(u)
+    f = {"lin": lambda a: 1 + a * u, "exp": lambda a: np.exp(a * u), "rank": lambda a: 1 + a * u}[kind]
+    ess = lambda w: w.sum() ** 2 / (w ** 2).sum() / len(w)
+    lo, hi = 0.0, 1.0
+    while ess(f(hi)) > ess_target and hi < 1e4: hi *= 2
+    if ess(f(0.0)) <= ess_target: a = 0.0
+    else:
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if ess(f(mid)) > ess_target else (lo, mid)
+        a = (lo + hi) / 2
+    w = f(a); return w / w.mean(), a

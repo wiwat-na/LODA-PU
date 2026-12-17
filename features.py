@@ -4,7 +4,7 @@ Writes win_train.parquet [0,5d), win_test.parquet [5d,10d), slots_train.parquet 
 (account, 6-hour slot) of the training window, features use only tx up to the end of that slot)."""
 import sys, numpy as np, pandas as pd, scipy.sparse as sp
 
-D = sys.argv[1]
+D = sys.argv[1] if len(sys.argv) > 1 else None   # None when imported (tests, paysim_prepare)
 DAY, SLOT = 1440, 360
 T_TRAIN, T_END = 5 * DAY, 10 * DAY
 

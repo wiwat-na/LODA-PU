@@ -13,7 +13,7 @@ def auto(d, k, met, aic):
     return p
 # PaySim
 k = ["mode", "mean", "c", "seed"]
-fs = ["results/raw/paysim1.csv", "results/raw/paysim2_illicit.csv"] + glob.glob("results/raw/ipw_*.csv") + glob.glob("results/raw/bl_*.csv") + glob.glob("results/raw/r3_*.csv")
+fs = ["results/raw/paysim1.csv", "results/raw/paysim2_illicit.csv"] + glob.glob("results/raw/ipw_*.csv") + glob.glob("results/raw/bl_*.csv") + glob.glob("results/raw/r3_i*.csv")
 d = pd.concat([pd.read_csv(f) for f in fs]); d["mode"] = d["mode"].fillna("iid"); d = d[d["mean"] >= 5]
 aic = pd.concat([pd.read_csv(f) for f in glob.glob("results/raw/aic_ps_*.csv")])
 ell_aic = pd.concat([pd.read_csv(f) for f in glob.glob("results/raw/aic_ell_*.csv")])

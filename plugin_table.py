@@ -4,7 +4,7 @@ import sys, glob, numpy as np, pandas as pd
 from scipy.stats import wilcoxon
 k = ["mode", "mean", "c", "seed"]
 ps = pd.concat([pd.read_csv(f) for f in ["results/raw/paysim1.csv", "results/raw/paysim2_illicit.csv"] + glob.glob("results/raw/ipw_*.csv")
-                + glob.glob("results/raw/bl_*.csv") + glob.glob("results/raw/r3_*.csv") + glob.glob("results/raw/r4_i*.csv") + glob.glob("results/raw/r5_i*.csv")])
+                + glob.glob("results/raw/bl_*.csv") + glob.glob("results/raw/r3_i*.csv") + glob.glob("results/raw/r4_i*.csv") + glob.glob("results/raw/r5_i*.csv")])
 ps["mode"] = ps["mode"].fillna("iid"); ps = ps[ps["mean"] >= 5]; ps["test"] = ps.test_new_auprc
 el = pd.concat([pd.read_csv(f) for f in ["results/raw/ell_degree.csv", "results/raw/ell_iid.csv"]]); el = el[el["mean"] >= 10]; el["test"] = el.test_auprc
 BASE = ["naive", "bagging", "nnpu", "sign_nnpu", "pugnn", "scar", "sar_em_bd", "dfm", "dladf"]

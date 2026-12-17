@@ -63,7 +63,7 @@ w = lambda s: out.write(s + "\n")
 
 # ---------------------------------------------------------------- PaySim
 fs = ([RAW + "/paysim1.csv", RAW + "/paysim2_illicit.csv"] + glob.glob(RAW + "/ipw_*.csv") + glob.glob(RAW + "/bl_*.csv")
-      + glob.glob(RAW + "/r3_*.csv") + glob.glob(RAW + "/r4_i*.csv") + glob.glob(RAW + "/r5_i*.csv"))
+      + glob.glob(RAW + "/r3_i*.csv") + glob.glob(RAW + "/r4_i*.csv") + glob.glob(RAW + "/r5_i*.csv"))
 d = pd.concat([pd.read_csv(f) for f in fs]); d["mode"] = d["mode"].fillna("iid")
 d = d[d["mean"] >= 5].drop_duplicates(["mode", "mean", "c", "seed", "method"])
 aic = pd.concat([pd.read_csv(f) for f in glob.glob(RAW + "/aic_ps_*.csv")]).drop_duplicates(["mode", "mean", "c", "seed"])

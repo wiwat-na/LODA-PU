@@ -1,0 +1,23 @@
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Variant & $n$ & AUPRC (mean $\pm$ s.d.) & ESS ratio & Max weight \\
+\midrule
+LODA-Bag (truncated $\hat F$), default (floor 0.05, 4 iterations) & 20 & 0.110 $\pm$ 0.031 & 0.68 & 9.0 \\
+LODA-Bag (truncated $\hat F$), floor $10^{-6}$ & 20 & 0.112 $\pm$ 0.032 & 0.65 & 11.3 \\
+LODA-Bag (truncated $\hat F$), floor 0.01 & 20 & 0.112 $\pm$ 0.032 & 0.65 & 11.3 \\
+LODA-Bag (truncated $\hat F$), floor 0.1 & 20 & 0.108 $\pm$ 0.031 & 0.73 & 6.5 \\
+SCAR-EM, default (floor 0.05, 4 iterations) & 20 & 0.113 $\pm$ 0.034 & 1.00 & 1.0 \\
+SCAR-EM, 1 iteration & 20 & 0.111 $\pm$ 0.029 & 1.00 & 1.0 \\
+SCAR-EM, 8 iterations & 20 & 0.111 $\pm$ 0.032 & 1.00 & 1.0 \\
+SCAR-EM, 16 iterations & 20 & 0.107 $\pm$ 0.028 & 1.00 & 1.0 \\
+LODA-IPW, default (floor 0.05, 4 iterations) & 20 & 0.138 $\pm$ 0.046 & 0.68 & 9.0 \\
+LODA-IPW, floor $10^{-6}$ & 20 & 0.139 $\pm$ 0.046 & 0.65 & 11.3 \\
+LODA-IPW, floor 0.01 & 20 & 0.139 $\pm$ 0.046 & 0.65 & 11.3 \\
+LODA-IPW, floor 0.02 & 20 & 0.138 $\pm$ 0.046 & 0.66 & 10.4 \\
+LODA-IPW, floor 0.1 & 20 & 0.137 $\pm$ 0.048 & 0.73 & 6.5 \\
+LODA-IPW, 1 iteration & 20 & 0.123 $\pm$ 0.035 & 0.68 & 9.0 \\
+LODA-IPW, 2 iterations & 20 & 0.129 $\pm$ 0.041 & 0.68 & 9.0 \\
+LODA-IPW, 8 iterations & 20 & 0.146 $\pm$ 0.047 & 0.68 & 9.0 \\
+LODA-IPW, 16 iterations & 20 & 0.156 $\pm$ 0.050 & 0.68 & 9.0 \\
+\bottomrule
+\end{tabular}

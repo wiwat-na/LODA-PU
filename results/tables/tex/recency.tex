@@ -1,0 +1,49 @@
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Weights & AUPRC & Reference & $\Delta$ [95\% CI] & Seed wins & $p_{\text{Holm}}$ & ESS ratio & Max.\ weight \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{PaySim, $c=0.3$ (both mechanisms, mean delays 5 and 7 days); 20 seeds, 80 scenarios}} \\
+SCAR-EM, no weights & 0.116 & & & & & 1.00 & 1.0 \\
+SCAR-EM + untruncated $\hat F$ weights & 0.126 & & & & & 0.75 & 8.0 \\
+SCAR-EM + truncated $\hat F$ weights & 0.128 & & & & & 0.67 & 9.0 \\
+SCAR-EM + linear recency & 0.131 & truncated & +0.003 [+0.001, +0.006] & 14/20 & 0.077 & 0.72 & 2.5 \\
+SCAR-EM + exponential recency & 0.135 & truncated & +0.006 [+0.004, +0.009] & 18/20 & $<$0.001 & 0.67 & 3.9 \\
+SCAR-EM + rank recency & 0.128 & truncated & $-$0.000 [$-$0.003, +0.002] & 9/20 & 1.000 & 0.76 & 2.0 \\
+BaggingPU, no weights & 0.082 & & & & & 1.00 & 1.0 \\
+BaggingPU + untruncated $\hat F$ weights & 0.102 & & & & & 0.75 & 8.0 \\
+BaggingPU + truncated $\hat F$ weights & 0.105 & & & & & 0.67 & 9.0 \\
+BaggingPU + linear recency & 0.101 & truncated & $-$0.004 [$-$0.007, $-$0.002] & 5/20 & 0.033 & 0.72 & 2.5 \\
+BaggingPU + exponential recency & 0.105 & truncated & +0.000 [$-$0.002, +0.002] & 10/20 & 1.000 & 0.67 & 3.9 \\
+BaggingPU + rank recency & 0.098 & truncated & $-$0.007 [$-$0.010, $-$0.004] & 5/20 & 0.003 & 0.76 & 2.0 \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Elliptic degree, $c=0.3$ (mean delays 10 and 17 steps); 20 seeds, 40 scenarios}} \\
+BaggingPU, no weights & 0.669 & & & & & 1.00 & 1.0 \\
+BaggingPU + untruncated $\hat F$ weights & 0.673 & & & & & 0.84 & 6.0 \\
+BaggingPU + truncated $\hat F$ weights & 0.670 & & & & & 0.76 & 7.0 \\
+BaggingPU + AFT weights (untruncated) & 0.704 & & & & & 0.80 & 7.7 \\
+BaggingPU + AFT weights (truncated) & 0.717 & & & & & 0.66 & 9.6 \\
+BaggingPU + linear recency & 0.666 & AFT & $-$0.050 [$-$0.059, $-$0.043] & 0/20 & $<$0.001 & 0.83 & 1.9 \\
+BaggingPU + exponential recency & 0.665 & AFT & $-$0.052 [$-$0.061, $-$0.044] & 0/20 & $<$0.001 & 0.66 & 3.4 \\
+BaggingPU + rank recency & 0.665 & AFT & $-$0.052 [$-$0.060, $-$0.043] & 0/20 & $<$0.001 & 0.77 & 2.0 \\
+truncated $-$ untruncated AFT & 0.717 & untrunc.\ AFT & +0.013 [+0.010, +0.015] & 20/20 & $<$0.001 &  &  \\
+SCAR-EM, no weights & 0.554 & & & & & 1.00 & 1.0 \\
+EM, AFT weights (untruncated) & 0.629 & & & & & 0.80 & 7.7 \\
+EM, AFT weights (truncated) & 0.628 & & & & & 0.66 & 9.6 \\
+truncated $-$ untruncated AFT & 0.628 & untrunc.\ AFT & $-$0.001 [$-$0.007, +0.005] & 10/20 & 1.000 &  &  \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Elliptic degree, $c=0.1$ (mean delays 10 and 17 steps); 20 seeds, 40 scenarios}} \\
+BaggingPU, no weights & 0.672 & & & & & 1.00 & 1.0 \\
+BaggingPU + untruncated $\hat F$ weights & 0.675 & & & & & 0.84 & 4.5 \\
+BaggingPU + truncated $\hat F$ weights & 0.675 & & & & & 0.76 & 5.3 \\
+BaggingPU + AFT weights (untruncated) & 0.696 & & & & & 0.81 & 5.4 \\
+BaggingPU + AFT weights (truncated) & 0.706 & & & & & 0.67 & 7.1 \\
+BaggingPU + linear recency & 0.670 & AFT & $-$0.036 [$-$0.044, $-$0.029] & 0/20 & $<$0.001 & 0.83 & 1.9 \\
+BaggingPU + exponential recency & 0.668 & AFT & $-$0.038 [$-$0.044, $-$0.032] & 0/20 & $<$0.001 & 0.67 & 3.2 \\
+BaggingPU + rank recency & 0.669 & AFT & $-$0.037 [$-$0.044, $-$0.031] & 0/20 & $<$0.001 & 0.77 & 1.9 \\
+truncated $-$ untruncated AFT & 0.706 & untrunc.\ AFT & +0.010 [+0.008, +0.012] & 20/20 & $<$0.001 &  &  \\
+SCAR-EM, no weights & 0.564 & & & & & 1.00 & 1.0 \\
+EM, AFT weights (untruncated) & 0.629 & & & & & 0.81 & 5.4 \\
+EM, AFT weights (truncated) & 0.627 & & & & & 0.67 & 7.1 \\
+truncated $-$ untruncated AFT & 0.627 & untrunc.\ AFT & $-$0.002 [$-$0.018, +0.013] & 12/20 & 1.000 &  &  \\
+\bottomrule
+\end{tabular}
